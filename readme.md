@@ -22,7 +22,7 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 
 | Project | What it is | Activity | Last active |
 | --- | --- | --- | --- |
-| [overheard](https://github.com/metruzanca/overheard) | Linux meeting transcription tool | 55 | Dec 12 |
+| [overheard](https://github.com/metruzanca/overheard) | Linux meeting transcription tool | 57 | Dec 12 |
 | [gothic.run](https://github.com/metruzanca/gothic.run) | The gothic documentation site at gothic.run | 1 | Dec 12 |
 | [laravel-gothic](https://github.com/metruzanca/laravel-gothic) | Gothic full-stack UI framework for Laravel Go | 4 | Dec 12 |
 | [cathedral](https://github.com/metruzanca/cathedral) | The reference host for gothic: server, sessions, auth, and examples | 21 | Dec 12 |
@@ -52,7 +52,6 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 | [SunlessDantes/WFHelper](https://github.com/SunlessDantes/WFHelper) | Desktop Warframe companion: inventory, relic reward scanner, warframe.market prices, mastery, fou... | 1 | Dec 6 |
 | [WFHelper/WFHelper](https://github.com/WFHelper/WFHelper) | Desktop Warframe companion: inventory, relic reward scanner, warframe.market prices, mastery, fou... | 1 | Dec 6 |
 | [gdr-aislop/audiobooklet](https://github.com/gdr-aislop/audiobooklet) | GTK client for Audiobookshelf for mobile Linux. Inspired by Lissen by Max Grakov. Offline-first. ... | 1 | Dec 6 |
-| [going-native/going-native.dev](https://github.com/going-native/going-native.dev) | Going Native website | 1 | Oct 26 |
 | [scopeclient/scope](https://github.com/scopeclient/scope) | discord client for power users | 1 | Sep 26 |
 <!-- recent-contributions:end -->
 
