@@ -178,8 +178,7 @@ rendered="$(jq -n \
         | map(if .key < $left then .value + {tenths: (.value.tenths + 1)} else .value end))
      | sort_by(-.tenths, .lang)
      | if length == 0 then ""
-       else "| Language | Share |\n| --- | --- |\n"
-            + (map("| \(.lang) | \((.tenths / 10 | floor)).\(.tenths % 10)% |") | join("\n"))
+       else (map("\(( .tenths / 10 | floor)).\(.tenths % 10)% \(.lang)") | join(", "))
        end);
 
   ($repo_data.data // {}
