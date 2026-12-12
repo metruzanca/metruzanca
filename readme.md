@@ -6,7 +6,7 @@ I like <b>simplicity, minimalism, and open source</b>
 
 <p align="center">
 I'm a senior full-stack engineer who's spent years building <b>React</b> and <b>TypeScript</b> frontends, <br>
-but lately I've been chasing <b>performance</b> by diving into <b>Go</b> for terminal and backend stuff
+but these days I build most things in <b>Go</b> and lean on <b>AI agents</b> to move fast
 </p>
 
 <p align="center">
