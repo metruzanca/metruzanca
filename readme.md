@@ -59,12 +59,5 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 <!-- recent-languages:start -->
 ### Languages (last 30 days)
 
-| Language | Share |
-| --- | --- |
-| Go | 73.8% |
-| TypeScript | 22.5% |
-| Shell | 2.3% |
-| Gleam | 0.7% |
-| Python | 0.4% |
-| Rust | 0.3% |
+73.8% Go, 22.5% TypeScript, 2.3% Shell, 0.7% Gleam, 0.4% Python, 0.3% Rust
 <!-- recent-languages:end -->
