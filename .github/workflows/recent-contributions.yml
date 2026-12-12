@@ -1,0 +1,51 @@
+name: Recent contributions
+
+on:
+  schedule:
+    # Cron is always UTC. The guard step below only lets the job continue when
+    # it is midnight in America/New_York, which handles DST for us.
+    - cron: "0 * * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  update-readme:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check for local midnight
+        id: guard
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ] || [ "$(TZ=America/New_York date +%H)" = "00" ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Checkout
+        if: steps.guard.outputs.run == 'true'
+        uses: actions/checkout@v4
+
+      # The default GITHUB_TOKEN resolves `viewer` to the Actions bot, not to
+      # you, so it cannot see your contributions. PROFILE_TOKEN must be a
+      # classic PAT with at least the read:user scope, stored as a repository
+      # secret.
+      - name: Update readme
+        if: steps.guard.outputs.run == 'true'
+        env:
+          GH_TOKEN: ${{ secrets.PROFILE_TOKEN }}
+        run: bash .github/scripts/recent-contributions.sh
+
+      - name: Commit changes
+        if: steps.guard.outputs.run == 'true'
+        run: |
+          if git diff --quiet -- readme.md; then
+            echo "No changes to commit"
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add readme.md
+          git commit -m "chore: update recent contributions"
+          git push
