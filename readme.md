@@ -61,12 +61,10 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 
 | Language | Share |
 | --- | --- |
-| Go | 73.1% |
-| TypeScript | 22.3% |
+| Go | 73.8% |
+| TypeScript | 22.5% |
 | Shell | 2.3% |
 | Gleam | 0.7% |
-| Tree-sitter Query | 0.5% |
 | Python | 0.4% |
-| templ | 0.4% |
 | Rust | 0.3% |
 <!-- recent-languages:end -->
