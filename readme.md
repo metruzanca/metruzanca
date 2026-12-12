@@ -22,7 +22,7 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 
 | Project | What it is | Activity | Last active |
 | --- | --- | --- | --- |
-| [overheard](https://github.com/metruzanca/overheard) | Linux meeting transcription tool | 54 | Dec 12 |
+| [overheard](https://github.com/metruzanca/overheard) | Linux meeting transcription tool | 55 | Dec 12 |
 | [gothic.run](https://github.com/metruzanca/gothic.run) | The gothic documentation site at gothic.run | 1 | Dec 12 |
 | [laravel-gothic](https://github.com/metruzanca/laravel-gothic) | Gothic full-stack UI framework for Laravel Go | 4 | Dec 12 |
 | [cathedral](https://github.com/metruzanca/cathedral) | The reference host for gothic: server, sessions, auth, and examples | 21 | Dec 12 |
@@ -61,12 +61,12 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 
 | Language | Share |
 | --- | --- |
-| Go | 61.5% |
-| TypeScript | 18.8% |
-| JavaScript | 8.5% |
-| Nix | 4.7% |
-| Shell | 2.0% |
-| HTML | 1.3% |
-| CSS | 0.9% |
-| Gleam | 0.6% |
+| Go | 73.1% |
+| TypeScript | 22.3% |
+| Shell | 2.3% |
+| Gleam | 0.7% |
+| Tree-sitter Query | 0.5% |
+| Python | 0.4% |
+| templ | 0.4% |
+| Rust | 0.3% |
 <!-- recent-languages:end -->
