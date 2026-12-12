@@ -1,16 +1,18 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Rewrites the block between the markers in README_PATH with a summary of
-# public repositories contributed to over the last DAYS days.
+# Rewrites two blocks in README_PATH, both covering the last DAYS days:
 #
-# Repositories without a description are skipped, so the list only shows
-# projects that are ready to present. Entries are sorted by the date of the
-# most recent contribution.
+#   recent-contributions  public repos contributed to, sorted by last activity
+#   recent-languages      language mix weighted by activity per repo
+#
+# Repositories without a description are skipped from the contributions list,
+# so it only shows projects that are ready to present. Language stats still
+# count every public repo you touched.
 #
 # Usage:
 #   ./recent-contributions.sh            # update the readme in place
-#   ./recent-contributions.sh --dry-run  # print the block instead
+#   ./recent-contributions.sh --dry-run  # print the blocks instead
 #   DRY_RUN=1 ./recent-contributions.sh
 #
 # Environment:
@@ -24,8 +26,10 @@ DAYS="${DAYS:-30}"
 OWNER="${OWNER:-metruzanca}"
 EXCLUDE_REPO="${EXCLUDE_REPO:-$OWNER/$OWNER}"
 
-START_MARKER="<!-- recent-contributions:start -->"
-END_MARKER="<!-- recent-contributions:end -->"
+CONTRIB_START="<!-- recent-contributions:start -->"
+CONTRIB_END="<!-- recent-contributions:end -->"
+LANG_START="<!-- recent-languages:start -->"
+LANG_END="<!-- recent-languages:end -->"
 
 DRY_RUN="${DRY_RUN:-0}"
 for arg in "$@"; do
@@ -69,7 +73,8 @@ query($from: DateTime!, $to: DateTime!) {
 viewer="$(gh api graphql -f query="$collection_query" -f from="$from" -f to="$to")"
 user_id="$(jq -r '.data.viewer.id' <<<"$viewer")"
 
-# Public, described repos with activity in the window.
+# Every public repo with activity in the window, including ones without a
+# description. The description filter is applied later, only to presentation.
 repos="$(jq -c --arg owner "$OWNER" --arg exclude "$EXCLUDE_REPO" '
   def trimmed: gsub("^\\s+|\\s+$"; "");
   .data.viewer.contributionsCollection
@@ -85,7 +90,7 @@ repos="$(jq -c --arg owner "$OWNER" --arg exclude "$EXCLUDE_REPO" '
       private: .[0].repository.isPrivate,
       count: (map(.contributions.totalCount) | add)
     })
-  | map(select(.private == false and .name != $exclude and (.desc | length) > 0))
+  | map(select(.private == false and .name != $exclude))
   | map(if (.name | startswith($owner + "/")) then
           . + {own: true, label: (.name | split("/")[1])}
         else
@@ -93,23 +98,23 @@ repos="$(jq -c --arg owner "$OWNER" --arg exclude "$EXCLUDE_REPO" '
         end)
 ' <<<"$viewer")"
 
-# Latest commit authored by the user on each repo default branch, queried in
-# one request using aliases (r1, r2, ...).
-commit_query=""
+# Latest commit authored by the user on each repo default branch, plus the
+# repo language bytes, queried in one request using aliases (r1, r2, ...).
+repo_query=""
 idxmap_lines=()
 idx=0
 while IFS=$'\t' read -r repo_owner repo_name; do
   idx=$((idx + 1))
-  commit_query+="  r${idx}: repository(owner: \"${repo_owner}\", name: \"${repo_name}\") { defaultBranchRef { target { ... on Commit { history(first: 1, author: {id: \"${user_id}\"}, since: \"${from}\") { nodes { committedDate } } } } } }"$'\n'
+  repo_query+="  r${idx}: repository(owner: \"${repo_owner}\", name: \"${repo_name}\") { defaultBranchRef { target { ... on Commit { history(first: 1, author: {id: \"${user_id}\"}, since: \"${from}\") { nodes { committedDate } } } } } languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name } } } }"$'\n'
   idxmap_lines+=("r${idx}"$'\t'"${repo_owner}/${repo_name}")
 done < <(jq -r '.[] | "\(.name | split("/")[0])\t\(.name | split("/")[1])"' <<<"$repos")
 
 if [[ ${#idxmap_lines[@]} -gt 0 ]]; then
-  commits="$(gh api graphql -f query="query {
-${commit_query}}")"
+  repo_data="$(gh api graphql -f query="query {
+${repo_query}}")"
   idxmap="$(printf '%s\n' "${idxmap_lines[@]}" | jq -Rn '[inputs | split("\t") | {key: .[0], value: .[1]}] | from_entries')"
 else
-  commits='{"data":{}}'
+  repo_data='{"data":{}}'
   idxmap='{}'
 fi
 
@@ -124,9 +129,9 @@ query {
   }
 }')"
 
-block="$(jq -rn \
+rendered="$(jq -n \
   --argjson repos "$repos" \
-  --argjson commits "$commits" \
+  --argjson repo_data "$repo_data" \
   --argjson prs "$prs" \
   --argjson idxmap "$idxmap" \
   --arg from "$from" \
@@ -149,11 +154,32 @@ block="$(jq -rn \
   def table($rows):
     "| Project | What it is | Activity | Last active |\n| --- | --- | --- | --- |\n"
     + ($rows | map("| [\(.label)](\(.url)) | \(.desc) | \(.count) | \(.date | pretty) |") | join("\n"));
+  def lang_table($repos; $langs):
+    ([$repos[] as $r
+      | ($langs[$r.name] // []) as $edges
+      | ($edges | map(.size) | add // 0) as $total
+      | select($total > 0)
+      | $edges[]
+      | {lang: .node.name, weight: (.size / $total * $r.count)}]
+     | group_by(.lang)
+     | map({lang: .[0].lang, weight: (map(.weight) | add)})
+     | (map(.weight) | add) as $sum
+     | map(. + {tenths: ((.weight / $sum * 1000) | round)})
+     | sort_by(-.tenths, .lang)
+     | .[:8]
+     | if length == 0 then ""
+       else "| Language | Share |\n| --- | --- |\n"
+            + (map("| \(.lang) | \((.tenths / 10 | floor)).\(.tenths % 10)% |") | join("\n"))
+       end);
 
-  ($commits.data // {}
+  ($repo_data.data // {}
    | to_entries
    | map({key: $idxmap[.key], value: (.value.defaultBranchRef.target.history.nodes[0].committedDate // null)})
    | from_entries) as $commitdates
+  | ($repo_data.data // {}
+     | to_entries
+     | map({key: $idxmap[.key], value: (.value.languages.edges // [])})
+     | from_entries) as $langs
   | ($prs.data.viewer.pullRequests.nodes
      | map(select(.createdAt >= $from))
      | group_by(.repository.nameWithOwner)
@@ -163,47 +189,66 @@ block="$(jq -rn \
   | map(. + {date: ((maxdate($commitdates[.name]; $prdates[.name])) // $from)})
   | map(. + {ts: (.date | timestamp)})
   | sort_by(-.ts, .name)
-  | map(. + {desc: .desc | short})
-  as $sorted
-  | ($sorted | map(select(.own))) as $own
-  | ($sorted | map(select(.own | not))) as $external
-  | if ($sorted | length) == 0 then
-      "No public repositories with a description were contributed to in the last \($days) days."
-    else
-      (if ($own | length) > 0 then
-         "### What I have been building (last \($days) days)\n\n" + table($own)
-       else "" end)
-      + (if ($external | length) > 0 then
-          (if ($own | length) > 0 then "\n\n" else "" end)
-          + "### Contributing elsewhere (last \($days) days)\n\n" + table($external)
-        else "" end)
-    end
+  | map(. + {desc: (.desc | short)})
+  as $all
+  | ($all | map(select(.desc != ""))) as $shown
+  | ($shown | map(select(.own))) as $own
+  | ($shown | map(select(.own | not))) as $external
+  | {
+      contributions:
+        (if ($shown | length) == 0 then
+           "No public repositories with a description were contributed to in the last \($days) days."
+         else
+           (if ($own | length) > 0 then
+              "### What I have been building (last \($days) days)\n\n" + table($own)
+            else "" end)
+           + (if ($external | length) > 0 then
+                (if ($own | length) > 0 then "\n\n" else "" end)
+                + "### Contributing elsewhere (last \($days) days)\n\n" + table($external)
+              else "" end)
+         end),
+      languages:
+        (lang_table($all; $langs) as $t
+         | if $t == "" then "No language data for the last \($days) days."
+           else "### Languages (last \($days) days)\n\n" + $t end)
+    }
 ')"
 
+contributions_block="$(jq -r '.contributions' <<<"$rendered")"
+languages_block="$(jq -r '.languages' <<<"$rendered")"
+
 if [[ "$DRY_RUN" == "1" ]]; then
-  printf '%s\n' "$block"
+  printf '%s\n\n%s\n' "$contributions_block" "$languages_block"
   exit 0
 fi
 
 [[ -f "$README_PATH" ]] || { echo "missing $README_PATH" >&2; exit 1; }
-grep -qF "$START_MARKER" "$README_PATH" || { echo "missing start marker in $README_PATH" >&2; exit 1; }
-grep -qF "$END_MARKER" "$README_PATH" || { echo "missing end marker in $README_PATH" >&2; exit 1; }
 
-block_file="$(mktemp)"
-tmp_file="$(mktemp)"
-trap 'rm -f "$block_file" "$tmp_file"' EXIT
-printf '%s\n' "$block" > "$block_file"
+replace_block() {
+  local start="$1" end="$2" content="$3"
+  grep -qF "$start" "$README_PATH" || { echo "missing marker $start in $README_PATH" >&2; return 1; }
+  grep -qF "$end" "$README_PATH" || { echo "missing marker $end in $README_PATH" >&2; return 1; }
 
-awk -v start="$START_MARKER" -v end="$END_MARKER" -v blockfile="$block_file" '
-  $0 == start {
-    print start
-    while ((getline line < blockfile) > 0) print line
-    close(blockfile)
-    skipping = 1
-    next
-  }
-  $0 == end { skipping = 0; print end; next }
-  !skipping { print }
-' "$README_PATH" > "$tmp_file"
+  local block_file tmp_file
+  block_file="$(mktemp)"
+  tmp_file="$(mktemp)"
+  printf '%s\n' "$content" > "$block_file"
 
-mv "$tmp_file" "$README_PATH"
+  awk -v start="$start" -v end="$end" -v blockfile="$block_file" '
+    $0 == start {
+      print start
+      while ((getline line < blockfile) > 0) print line
+      close(blockfile)
+      skipping = 1
+      next
+    }
+    $0 == end { skipping = 0; print end; next }
+    !skipping { print }
+  ' "$README_PATH" > "$tmp_file"
+
+  mv "$tmp_file" "$README_PATH"
+  rm -f "$block_file"
+}
+
+replace_block "$CONTRIB_START" "$CONTRIB_END" "$contributions_block"
+replace_block "$LANG_START" "$LANG_END" "$languages_block"
