@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 
-# Rewrites two blocks in README_PATH, both covering the last DAYS days:
+# Rewrites two blocks in README_PATH:
 #
 #   recent-contributions  public repos contributed to, sorted by last activity
 #   recent-languages      language mix weighted by activity per repo
+#
+# Your own repos use the last DAYS days (default 30) and external repos use
+# EXT_DAYS (default 90), since contributions elsewhere tend to be sparse.
+# Language stats always use DAYS.
 #
 # Repositories without a description are skipped from the contributions list,
 # so it only shows projects that are ready to present. Language stats still
@@ -17,13 +21,15 @@ set -euo pipefail
 #
 # Environment:
 #   README_PATH   file to update (default: readme.md)
-#   DAYS          window size in days (default: 30)
+#   DAYS          window for your own repos (default: 30)
+#   EXT_DAYS      window for other people's repos (default: 90)
 #   OWNER         owner whose repos are listed as "building" (default: metruzanca)
 #   EXCLUDE_REPO  repository to omit, usually the profile repo itself
-#   LANG_INCLUDE  comma separated allowlist of languages shown in the share table
+#   LANG_INCLUDE  comma separated allowlist of languages shown in the share line
 
 README_PATH="${README_PATH:-readme.md}"
 DAYS="${DAYS:-30}"
+EXT_DAYS="${EXT_DAYS:-90}"
 OWNER="${OWNER:-metruzanca}"
 EXCLUDE_REPO="${EXCLUDE_REPO:-$OWNER/$OWNER}"
 LANG_INCLUDE="${LANG_INCLUDE:-Go,TypeScript,Shell,Gleam,Rust,Python}"
@@ -44,8 +50,9 @@ done
 command -v gh >/dev/null || { echo "gh is required" >&2; exit 1; }
 command -v jq >/dev/null || { echo "jq is required" >&2; exit 1; }
 
+now="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
 from="$(date -u -d "$DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)"
-to="$(date -u +%Y-%m-%dT%H:%M:%SZ)"
+from_ext="$(date -u -d "$EXT_DAYS days ago" +%Y-%m-%dT%H:%M:%SZ)"
 
 collection_query='
 query($from: DateTime!, $to: DateTime!) {
@@ -72,44 +79,55 @@ query($from: DateTime!, $to: DateTime!) {
   }
 }'
 
-viewer="$(gh api graphql -f query="$collection_query" -f from="$from" -f to="$to")"
-user_id="$(jq -r '.data.viewer.id' <<<"$viewer")"
+build_repos() {
+  jq -c --arg owner "$OWNER" --arg exclude "$EXCLUDE_REPO" '
+    def trimmed: gsub("^\\s+|\\s+$"; "");
+    .data.viewer.contributionsCollection
+    | [.commitContributionsByRepository[],
+       .pullRequestContributionsByRepository[],
+       .issueContributionsByRepository[],
+       .pullRequestReviewContributionsByRepository[]]
+    | group_by(.repository.nameWithOwner)
+    | map({
+        name: .[0].repository.nameWithOwner,
+        url: .[0].repository.url,
+        desc: (.[0].repository.description // "" | trimmed),
+        private: .[0].repository.isPrivate,
+        count: (map(.contributions.totalCount) | add)
+      })
+    | map(select(.private == false and .name != $exclude))
+    | map(if (.name | startswith($owner + "/")) then
+            . + {own: true, label: (.name | split("/")[1])}
+          else
+            . + {own: false, label: .name}
+          end)
+  ' <<<"$1"
+}
 
-# Every public repo with activity in the window, including ones without a
-# description. The description filter is applied later, only to presentation.
-repos="$(jq -c --arg owner "$OWNER" --arg exclude "$EXCLUDE_REPO" '
-  def trimmed: gsub("^\\s+|\\s+$"; "");
-  .data.viewer.contributionsCollection
-  | [.commitContributionsByRepository[],
-     .pullRequestContributionsByRepository[],
-     .issueContributionsByRepository[],
-     .pullRequestReviewContributionsByRepository[]]
-  | group_by(.repository.nameWithOwner)
-  | map({
-      name: .[0].repository.nameWithOwner,
-      url: .[0].repository.url,
-      desc: (.[0].repository.description // "" | trimmed),
-      private: .[0].repository.isPrivate,
-      count: (map(.contributions.totalCount) | add)
-    })
-  | map(select(.private == false and .name != $exclude))
-  | map(if (.name | startswith($owner + "/")) then
-          . + {own: true, label: (.name | split("/")[1])}
-        else
-          . + {own: false, label: .name}
-        end)
-' <<<"$viewer")"
+recent="$(gh api graphql -f query="$collection_query" -f from="$from" -f to="$now")"
+repos_recent="$(build_repos "$recent")"
+user_id="$(jq -r '.data.viewer.id' <<<"$recent")"
+
+extended="$(gh api graphql -f query="$collection_query" -f from="$from_ext" -f to="$now")"
+repos_extended="$(build_repos "$extended")"
+
+# Own repos come from the short window, everything else from the long one.
+repos="$(jq -c -n --argjson recent "$repos_recent" --argjson extended "$repos_extended" '
+  ($recent | map(select(.own))) + ($extended | map(select(.own | not)))
+')"
 
 # Latest commit authored by the user on each repo default branch, plus the
 # repo language bytes, queried in one request using aliases (r1, r2, ...).
 repo_query=""
 idxmap_lines=()
 idx=0
-while IFS=$'\t' read -r repo_owner repo_name; do
+while IFS=$'\t' read -r repo_owner repo_name is_own; do
   idx=$((idx + 1))
-  repo_query+="  r${idx}: repository(owner: \"${repo_owner}\", name: \"${repo_name}\") { defaultBranchRef { target { ... on Commit { history(first: 1, author: {id: \"${user_id}\"}, since: \"${from}\") { nodes { committedDate } } } } } languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name } } } }"$'\n'
+  since="$from"
+  [[ "$is_own" == "false" ]] && since="$from_ext"
+  repo_query+="  r${idx}: repository(owner: \"${repo_owner}\", name: \"${repo_name}\") { defaultBranchRef { target { ... on Commit { history(first: 1, author: {id: \"${user_id}\"}, since: \"${since}\") { nodes { committedDate } } } } } languages(first: 10, orderBy: {field: SIZE, direction: DESC}) { edges { size node { name } } } }"$'\n'
   idxmap_lines+=("r${idx}"$'\t'"${repo_owner}/${repo_name}")
-done < <(jq -r '.[] | "\(.name | split("/")[0])\t\(.name | split("/")[1])"' <<<"$repos")
+done < <(jq -r '.[] | "\(.name | split("/")[0])\t\(.name | split("/")[1])\t\(.own)"' <<<"$repos")
 
 if [[ ${#idxmap_lines[@]} -gt 0 ]]; then
   repo_data="$(gh api graphql -f query="query {
@@ -133,12 +151,15 @@ query {
 
 rendered="$(jq -n \
   --argjson repos "$repos" \
+  --argjson recent_repos "$repos_recent" \
   --argjson repo_data "$repo_data" \
   --argjson prs "$prs" \
   --argjson idxmap "$idxmap" \
   --argjson lang_include "$(printf '%s' "$LANG_INCLUDE" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')" \
   --arg from "$from" \
-  --argjson days "$DAYS" '
+  --arg from_ext "$from_ext" \
+  --argjson days "$DAYS" \
+  --argjson ext_days "$EXT_DAYS" '
   def cell: gsub("\\|"; "\\\\|") | gsub("[\\n\\r\\t]+"; " ");
   def short:
     cell as $d
@@ -157,6 +178,12 @@ rendered="$(jq -n \
   def table($rows):
     "| Project | What it is | Activity | Last active |\n| --- | --- | --- | --- |\n"
     + ($rows | map("| [\(.label)](\(.url)) | \(.desc) | \(.count) | \(.date | pretty) |") | join("\n"));
+  def date_map($threshold):
+    (.data.viewer.pullRequests.nodes
+     | map(select(.createdAt >= $threshold))
+     | group_by(.repository.nameWithOwner)
+     | map({key: .[0].repository.nameWithOwner, value: (map(.createdAt) | max)})
+     | from_entries);
   def lang_table($repos; $langs; $include):
     ($include | map(ascii_downcase)) as $included
     | ([$repos[] as $r
@@ -189,13 +216,17 @@ rendered="$(jq -n \
      | to_entries
      | map({key: $idxmap[.key], value: (.value.languages.edges // [])})
      | from_entries) as $langs
-  | ($prs.data.viewer.pullRequests.nodes
-     | map(select(.createdAt >= $from))
-     | group_by(.repository.nameWithOwner)
-     | map({key: .[0].repository.nameWithOwner, value: (map(.createdAt) | max)})
-     | from_entries) as $prdates
+  | ($prs | date_map($from)) as $prdates_recent
+  | ($prs | date_map($from_ext)) as $prdates_extended
   | $repos
-  | map(. + {date: ((maxdate($commitdates[.name]; $prdates[.name])) // $from)})
+  | map(. + {
+      date: (
+        (if .own
+         then maxdate($commitdates[.name]; $prdates_recent[.name])
+         else maxdate($commitdates[.name]; $prdates_extended[.name])
+         end) // (if .own then $from else $from_ext end)
+      )
+    })
   | map(. + {ts: (.date | timestamp)})
   | sort_by(-.ts, .name)
   | map(. + {desc: (.desc | short)})
@@ -206,18 +237,18 @@ rendered="$(jq -n \
   | {
       contributions:
         (if ($shown | length) == 0 then
-           "No public repositories with a description were contributed to in the last \($days) days."
+           "No public repositories with a description were contributed to recently."
          else
            (if ($own | length) > 0 then
               "### What I have been building (last \($days) days)\n\n" + table($own)
             else "" end)
            + (if ($external | length) > 0 then
                 (if ($own | length) > 0 then "\n\n" else "" end)
-                + "### Contributing elsewhere (last \($days) days)\n\n" + table($external)
+                + "### Contributing elsewhere (last \($ext_days) days)\n\n" + table($external)
               else "" end)
          end),
       languages:
-        (lang_table($all; $langs; $lang_include) as $t
+        (lang_table($recent_repos; $langs; $lang_include) as $t
          | if $t == "" then "No language data for the last \($days) days."
            else "### Languages (last \($days) days)\n\n" + $t end)
     }
