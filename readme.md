@@ -45,13 +45,15 @@ I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a
 | [family-tree.page](https://github.com/metruzanca/family-tree.page) | Build your own Family Tree! Add images, documents and find lost relatives. | 189 | Nov 18 |
 | [qr](https://github.com/metruzanca/qr) | Render QR codes in the terminal | 5 | Nov 15 |
 
-### Contributing elsewhere (last 30 days)
+### Contributing elsewhere (last 90 days)
 
 | Project | What it is | Activity | Last active |
 | --- | --- | --- | --- |
 | [SunlessDantes/WFHelper](https://github.com/SunlessDantes/WFHelper) | Desktop Warframe companion: inventory, relic reward scanner, warframe.market prices, mastery, fou... | 1 | Dec 6 |
 | [WFHelper/WFHelper](https://github.com/WFHelper/WFHelper) | Desktop Warframe companion: inventory, relic reward scanner, warframe.market prices, mastery, fou... | 1 | Dec 6 |
 | [gdr-aislop/audiobooklet](https://github.com/gdr-aislop/audiobooklet) | GTK client for Audiobookshelf for mobile Linux. Inspired by Lissen by Max Grakov. Offline-first. ... | 1 | Dec 6 |
+| [going-native/going-native.dev](https://github.com/going-native/going-native.dev) | Going Native website | 1 | Oct 26 |
+| [scopeclient/scope](https://github.com/scopeclient/scope) | discord client for power users | 1 | Sep 26 |
 <!-- recent-contributions:end -->
 
 <br>
