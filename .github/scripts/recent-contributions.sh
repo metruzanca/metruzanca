@@ -20,11 +20,13 @@ set -euo pipefail
 #   DAYS          window size in days (default: 30)
 #   OWNER         owner whose repos are listed as "building" (default: metruzanca)
 #   EXCLUDE_REPO  repository to omit, usually the profile repo itself
+#   LANG_EXCLUDE  comma separated languages to omit from the share table
 
 README_PATH="${README_PATH:-readme.md}"
 DAYS="${DAYS:-30}"
 OWNER="${OWNER:-metruzanca}"
 EXCLUDE_REPO="${EXCLUDE_REPO:-$OWNER/$OWNER}"
+LANG_EXCLUDE="${LANG_EXCLUDE:-JavaScript,CSS,HTML,Nix}"
 
 CONTRIB_START="<!-- recent-contributions:start -->"
 CONTRIB_END="<!-- recent-contributions:end -->"
@@ -134,6 +136,7 @@ rendered="$(jq -n \
   --argjson repo_data "$repo_data" \
   --argjson prs "$prs" \
   --argjson idxmap "$idxmap" \
+  --argjson lang_exclude "$(printf '%s' "$LANG_EXCLUDE" | jq -Rc 'split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(length > 0))')" \
   --arg from "$from" \
   --argjson days "$DAYS" '
   def cell: gsub("\\|"; "\\\\|") | gsub("[\\n\\r\\t]+"; " ");
@@ -154,19 +157,26 @@ rendered="$(jq -n \
   def table($rows):
     "| Project | What it is | Activity | Last active |\n| --- | --- | --- | --- |\n"
     + ($rows | map("| [\(.label)](\(.url)) | \(.desc) | \(.count) | \(.date | pretty) |") | join("\n"));
-  def lang_table($repos; $langs):
-    ([$repos[] as $r
+  def lang_table($repos; $langs; $exclude):
+    ($exclude | map(ascii_downcase)) as $excluded
+    | ([$repos[] as $r
       | ($langs[$r.name] // []) as $edges
       | ($edges | map(.size) | add // 0) as $total
       | select($total > 0)
       | $edges[]
       | {lang: .node.name, weight: (.size / $total * $r.count)}]
+     | map(select((.lang | ascii_downcase) as $l | ($excluded | index($l)) == null))
      | group_by(.lang)
      | map({lang: .[0].lang, weight: (map(.weight) | add)})
-     | (map(.weight) | add) as $sum
-     | map(. + {tenths: ((.weight / $sum * 1000) | round)})
-     | sort_by(-.tenths, .lang)
+     | sort_by(-.weight, .lang)
      | .[:8]
+     | (map(.weight) | add) as $sum
+     | map(. + {raw: (.weight / $sum * 1000)})
+     | map(. + {tenths: (.raw | floor), rem: (.raw - (.raw | floor))})
+     | (1000 - (map(.tenths) | add)) as $left
+     | (sort_by(-.rem, .lang) | to_entries
+        | map(if .key < $left then .value + {tenths: (.value.tenths + 1)} else .value end))
+     | sort_by(-.tenths, .lang)
      | if length == 0 then ""
        else "| Language | Share |\n| --- | --- |\n"
             + (map("| \(.lang) | \((.tenths / 10 | floor)).\(.tenths % 10)% |") | join("\n"))
@@ -208,7 +218,7 @@ rendered="$(jq -n \
               else "" end)
          end),
       languages:
-        (lang_table($all; $langs) as $t
+        (lang_table($all; $langs; $lang_exclude) as $t
          | if $t == "" then "No language data for the last \($days) days."
            else "### Languages (last \($days) days)\n\n" + $t end)
     }
