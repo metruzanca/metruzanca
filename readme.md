@@ -17,6 +17,10 @@ I try to keep things simple, ship stuff that works, and help the people around m
 I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a full-stack web framework for Go.
 </p>
 
+<p align="center">
+I'm speaking at <b><a href="https://gleamgathering.com/">Gleam Gathering 2027</a></b> talking about <a href="https://zanca.dev/talks/lucy-was-replaced">Lucy-Was-Replaced</a>.
+</p>
+
 <!-- recent-contributions:start -->
 ### What I have been building (last 30 days)
 
