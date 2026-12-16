@@ -14,7 +14,7 @@ I try to keep things simple, ship stuff that works, and help the people around m
 </p>
 
 <p align="center">
-I'm building <b><a href="https://github.com/metruzanca/gothic">Gothic</a></b>, a full-stack web framework for Go.
+I'm building <b><a href="https://gothic.run">Gothic</a></b>, a full-stack web framework for Go.
 </p>
 
 <p align="center">
