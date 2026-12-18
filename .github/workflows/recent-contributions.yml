@@ -2,9 +2,10 @@ name: Recent contributions
 
 on:
   schedule:
-    # Cron is always UTC. The guard step below only lets the job continue when
-    # it is midnight in America/New_York, which handles DST for us.
-    - cron: "0 * * * *"
+    # Cron is always UTC. Midnight in America/New_York is 04:00 UTC during EDT
+    # and 05:00 UTC during EST. The guard step below picks whichever one is
+    # actually midnight, so the job only updates once a day.
+    - cron: "0 4,5 * * *"
   workflow_dispatch:
 
 permissions:
